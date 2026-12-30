@@ -1,0 +1,71 @@
+// wang-font — TrueType/OpenType sfnt header and table directory parser (hex input), built on wang-bytes.
+
+import ByteCodec;
+
+pub class FontInfo {
+    Ok: bool;
+    Format: string;
+    NumTables: int64;
+    UnitsPerEm: int64;
+    Ascender: int64;
+    Descender: int64;
+    LineGap: int64;
+    NumGlyphs: int64;
+    NumHMetrics: int64;
+    IndexToLocFormat: int64;
+}
+
+fn U16BE(hex:string,pos:int64)->int64{return ByteCodec.ReadU16BE(hex,pos);}
+fn I16BE(hex:string,pos:int64)->int64{return ByteCodec.ReadI16BE(hex,pos);}
+fn U32BE(hex:string,pos:int64)->int64{return ByteCodec.ReadU32BE(hex,pos);}
+fn RangeFits(offset:int64,length:int64,total:int64)->bool{return offset>=0&&length>=0&&offset<=total&&length<=total-offset;}
+fn Signature(h:string,offset:int64)->string{
+    if(!RangeFits(offset,4,h.Len()/2)){return "unknown";}
+    const magic=ByteCodec.SliceBytes(h,offset,4);
+    if(magic=="00010000"||magic=="74727565"){return "ttf";}
+    if(magic=="4f54544f"){return "otf";}
+    if(magic=="74746366"){return "ttcf";}
+    return "unknown";
+}
+fn PrintableTag(h:string,offset:int64)->bool{
+    for i in 0..4{const b=ByteCodec.ByteAt(h,offset+i);if(b<32||b>126){return false;}}
+    return true;
+}
+fn Bad()->FontInfo{return new FontInfo{Ok:false,Format:"unknown",NumTables:0,UnitsPerEm:0,Ascender:0,Descender:0,LineGap:0,NumGlyphs:0,NumHMetrics:0,IndexToLocFormat:0};}
+
+// For collections the table offsets are relative to the beginning of the TTC, not the selected face.
+pub fn ParseFace(hex:string,faceIndex:int64)->FontInfo{
+    const bad=Bad();if(faceIndex<0||!ByteCodec.IsHex(hex)){return bad;}
+    const h=hex.ToLower();const total:int64=h.Len()/2;const format=Signature(h,0);
+    var face:int64=0;var collectionEnd:int64=0;
+    if(format=="ttcf"){
+        if(!RangeFits(0,12,total)){return bad;}
+        const version=U32BE(h,4);if(version!=65536&&version!=131072){return bad;}
+        const count=U32BE(h,8);if(count<=0||count>(total-12)/4||faceIndex>=count){return bad;}
+        collectionEnd=12+count*4;
+        if(version==131072){
+            if(!RangeFits(collectionEnd,12,total)){return bad;}
+            const tag=U32BE(h,collectionEnd);const size=U32BE(h,collectionEnd+4);const offset=U32BE(h,collectionEnd+8);collectionEnd+=12;
+            if(tag==0){if(size!=0||offset!=0){return bad;}}
+            else{if(tag!=1146308935||size==0||offset<collectionEnd||!RangeFits(offset,size,total)){return bad;}}
+        }
+        face=U32BE(h,12+faceIndex*4);if(face<collectionEnd){return bad;}
+        const inner=Signature(h,face);if(inner!="ttf"&&inner!="otf"){return bad;}
+    }else{if(faceIndex!=0||(format!="ttf"&&format!="otf")){return bad;}}
+    if(!RangeFits(face,12,total)){return bad;}
+    const n=U16BE(h,face+4);const directory=face+12;
+    if(n<=0||n>(total-directory)/16){return bad;}const directoryEnd=directory+n*16;
+    var head:int64=-1;var hhea:int64=-1;var maxp:int64=-1;
+    for i in 0..n{
+        const record=directory+i*16;if(!PrintableTag(h,record)){return bad;}
+        const tag=ByteCodec.SliceBytes(h,record,4);const offset=U32BE(h,record+8);const length=U32BE(h,record+12);
+        if(!RangeFits(offset,length,total)||offset<collectionEnd){return bad;}
+        if(length>0&&offset<directoryEnd&&offset+length>face){return bad;}
+        if(tag=="68656164"){if(head>=0||length<54){return bad;}head=offset;}
+        else if(tag=="68686561"){if(hhea>=0||length<36){return bad;}hhea=offset;}
+        else if(tag=="6d617870"){if(maxp>=0||length<6){return bad;}maxp=offset;}
+    }
+    if(head<0||hhea<0||maxp<0){return bad;}
+    return new FontInfo{Ok:true,Format:format,NumTables:n,UnitsPerEm:U16BE(h,head+18),Ascender:I16BE(h,hhea+4),Descender:I16BE(h,hhea+6),LineGap:I16BE(h,hhea+8),NumGlyphs:U16BE(h,maxp+4),NumHMetrics:U16BE(h,hhea+34),IndexToLocFormat:I16BE(h,head+50)};
+}
+pub fn Parse(hex:string)->FontInfo{return ParseFace(hex,0);}

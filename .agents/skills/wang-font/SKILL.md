@@ -8,18 +8,18 @@ description: "Probe TTF/OTF/TTC table directory and supported font metrics."
 
 Use the exact package API, not a guessed standard-library equivalent.
 
-- Package: `wang-font`, manifest version `0.1.0`, entry `src/lib.wang`.
+- Package: `wang-font`, manifest version `0.1.0`, entry `src/Font.wang`.
 - Source revision: `101e42f4508efaf248a7e36dbc2213fa262911cf` (reviewed source, not a release tag).
 - Catalog source evidence: `not catalogued (not a runtime proof)` (historical proof may differ from the source revision).
-- Declared dependency aliases: bytes. Preserve a checked lock and the configured shared cache.
-- Read `wang.toml`, `src/lib.wang`, and `README.md` before implementing a consumer; exact signatures and limitations live there. Relative imports are case-sensitive.
-- For a new consumer, the named-ref descriptor is `font = { git = "https://github.com/neko233-com/wang-font", branch = "main" }` under `[dependencies]`. Verify the resolved commit against the source you reviewed and retain its exact lock. Import with `import font;`. Do not silently update an existing lock.
+- Declared dependency aliases: ByteCodec. Exact current lock `e5fda831df8bcdfb8f518cdf58fb2223ad042fce`. Preserve a checked lock and the configured shared cache.
+- Read `wang.toml`, `src/Font.wang`, and `README.md` before implementing a consumer; exact signatures and limitations live there. Relative imports are case-sensitive.
+- For a new consumer, the named-ref descriptor is `Font = { git = "https://github.com/neko233-com/wang-font", branch = "main" }` under `[dependencies]`. Verify the resolved commit against the source you reviewed and retain its exact lock. Import with `import Font;`. Do not silently update an existing lock.
 
 ## Choose the API
 
-`Parse`
+`Parse` / `ParseFace`
 
-- Check parse result and table bounds; use tiny font headers or permitted fixture metadata for tests.
+- Check `Ok`; `Parse` chooses face0, `ParseFace` uses the exact TTC v1/v2 face index. Collection table offsets stay absolute. Reject malformed hex, bad face/header/record ranges and duplicate or undersized required metric tables; no complete checksum/outline validation. Use tiny synthetic headers.
 
 ## Boundaries
 
